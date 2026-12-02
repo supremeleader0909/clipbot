@@ -71,6 +71,18 @@
     <div class="empty">Open <b>Settings</b> and paste your GitHub access token. You only do this once per browser.</div>
   </div>
 
+  <div class="card" id="ytCard">
+    <h2>YouTube connection</h2>
+    <div id="ytStatus" class="empty">Checking…</div>
+    <div id="ytConnect" hidden>
+      <label for="gsecret" style="margin-top:12px">Google client secret (starts with GOCSPX-)</label>
+      <input id="gsecret" type="password" autocomplete="off" placeholder="GOCSPX-…">
+      <button class="primary" id="ytGo" type="button">Connect YouTube</button>
+      <div class="hint">You'll go to Google, click Allow, and come back here. The secret is saved encrypted as a GitHub secret and isn't kept in this browser.</div>
+    </div>
+    <div class="msg" id="ytMsg"></div>
+  </div>
+
   <form class="card" id="form">
     <h2>New clip job</h2>
     <label for="url">YouTube link (a video, or a live stream that has ended)</label>
@@ -142,7 +154,107 @@ async function gh(path, opts = {}) {
     let detail = ""; try { detail = (await res.json()).message; } catch {}
     throw new Error(res.status + " " + (detail || res.statusText));
   }
-  return res.status === 204 ? null : res.json();
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+// ---------- YouTube connection (OAuth code flow, secrets stored encrypted in GitHub) ----------
+const GOOGLE_CLIENT_ID = "234164142037-5sb6unjomctmue17tt4i1g84j6l89js3.apps.googleusercontent.com";
+const REDIRECT = location.origin + location.pathname;
+const ss = {
+  get(k) { try { return sessionStorage.getItem("clipbot." + k) || ""; } catch { return ""; } },
+  set(k, v) { try { sessionStorage.setItem("clipbot." + k, v); } catch {} },
+  del(k) { try { sessionStorage.removeItem("clipbot." + k); } catch {} },
+};
+
+async function sealedBox(message, b64Key) {
+  const [naclMod, blakeMod] = await Promise.all([
+    import("https://esm.sh/tweetnacl@1.0.3"), import("https://esm.sh/blakejs@1.2.1"),
+  ]);
+  const nacl = naclMod.default || naclMod;
+  const blake2b = blakeMod.blake2b || blakeMod.default.blake2b;
+  const pk = Uint8Array.from(atob(b64Key), (c) => c.charCodeAt(0));
+  const eph = nacl.box.keyPair();
+  const nonceInput = new Uint8Array(64); nonceInput.set(eph.publicKey); nonceInput.set(pk, 32);
+  const nonce = blake2b(nonceInput, undefined, 24);
+  const boxed = nacl.box(new TextEncoder().encode(message), nonce, pk, eph.secretKey);
+  const out = new Uint8Array(32 + boxed.length); out.set(eph.publicKey); out.set(boxed, 32);
+  let s = ""; out.forEach((b) => (s += String.fromCharCode(b)));
+  return btoa(s);
+}
+
+async function putSecret(name, value) {
+  const { repo } = cfg();
+  const key = await gh(`/repos/${repo}/actions/secrets/public-key`);
+  const encrypted_value = await sealedBox(value, key.key);
+  await gh(`/repos/${repo}/actions/secrets/${name}`, {
+    method: "PUT", body: JSON.stringify({ encrypted_value, key_id: key.key_id }),
+  });
+}
+
+async function checkYouTube() {
+  const { repo, token } = cfg();
+  if (!token) { $("ytStatus").textContent = "First open Settings and paste your GitHub token."; $("ytConnect").hidden = true; return; }
+  try {
+    const data = await gh(`/repos/${repo}/actions/secrets?per_page=100`);
+    const names = data.secrets.map((s) => s.name);
+    const ok = ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN"].every((n) => names.includes(n));
+    $("ytStatus").innerHTML = ok
+      ? '<span style="color:var(--ok)">● Connected.</span> ClipBot can upload to your channel. <a href="#" id="ytRe">Reconnect</a>'
+      : "Not connected yet. Paste the Google client secret below, then click Connect.";
+    $("ytConnect").hidden = ok;
+    const re = document.getElementById("ytRe");
+    if (re) re.onclick = (e) => { e.preventDefault(); $("ytConnect").hidden = false; };
+  } catch (e) {
+    $("ytStatus").textContent = "Couldn't check the connection: " + e.message;
+    $("ytConnect").hidden = false;
+  }
+}
+
+$("ytGo").onclick = () => {
+  const secret = $("gsecret").value.trim();
+  if (!cfg().token) { $("openSettings").click(); return; }
+  if (!secret) { setMsg($("ytMsg"), "Paste the Google client secret first.", "bad"); return; }
+  const state = crypto.randomUUID();
+  ss.set("gsecret", secret); ss.set("state", state);
+  const p = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: REDIRECT, response_type: "code",
+    scope: "https://www.googleapis.com/auth/youtube.upload", access_type: "offline",
+    prompt: "consent", include_granted_scopes: "true", state,
+  });
+  location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + p;
+};
+
+async function finishYouTube() {
+  const q = new URLSearchParams(location.search);
+  if (!q.get("code") && !q.get("error")) return false;
+  history.replaceState(null, "", REDIRECT);
+  const msg = $("ytMsg");
+  if (q.get("error")) { setMsg(msg, "Google sign-in was cancelled (" + q.get("error") + ").", "bad"); return true; }
+  const secret = ss.get("gsecret");
+  if (!secret || q.get("state") !== ss.get("state")) { setMsg(msg, "That sign-in expired. Click Connect again.", "bad"); return true; }
+  setMsg(msg, "Connecting to YouTube…");
+  try {
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: q.get("code"), client_id: GOOGLE_CLIENT_ID, client_secret: secret,
+        redirect_uri: REDIRECT, grant_type: "authorization_code",
+      }),
+    });
+    const data = await res.json();
+    if (!data.refresh_token) throw new Error(data.error_description || data.error || "Google didn't return a long-term token");
+    setMsg(msg, "Saving securely to GitHub…");
+    await putSecret("YT_CLIENT_ID", GOOGLE_CLIENT_ID);
+    await putSecret("YT_CLIENT_SECRET", secret);
+    await putSecret("YT_REFRESH_TOKEN", data.refresh_token);
+    setMsg(msg, "YouTube connected. You're all set.", "ok");
+  } catch (e) {
+    setMsg(msg, "Couldn't connect: " + e.message, "bad");
+  } finally {
+    ss.del("gsecret"); ss.del("state");
+  }
+  return true;
 }
 
 function defaultWhen() {
@@ -241,7 +353,7 @@ $("settingsForm").addEventListener("submit", async (ev) => {
     setMsg($("setMsg"), "Connected.", "ok");
     $("setupNote").hidden = true;
     setTimeout(() => $("settings").close(), 700);
-    loadRuns();
+    loadRuns(); checkYouTube();
   } catch (e) {
     setMsg($("setMsg"), "Couldn't connect: " + e.message + ". Check the repo name and token.", "bad");
   }
@@ -252,6 +364,7 @@ $("mode").onchange = syncMode;
 $("when").value = defaultWhen();
 syncMode();
 if (!cfg().repo || !cfg().token) $("setupNote").hidden = false; else loadRuns();
+finishYouTube().then(() => checkYouTube());
 </script>
 </body>
 </html>
