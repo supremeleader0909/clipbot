@@ -45,37 +45,30 @@ def download(url):
         src = WORK / "source.mp4"
         Path(path).rename(src)
         return src, {"title": "video"}
-    base = [
-        "yt-dlp", "--no-playlist", "--write-info-json",
-        "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b",
-        "--merge-output-format", "mp4",
-        "-o", str(WORK / "source.%(ext)s"),
-    ]
-    has_cookies = Path("cookies.txt").exists() and Path("cookies.txt").stat().st_size > 0
-    if has_cookies:
-        base += ["--cookies", "cookies.txt"]
-    else:
-        log("No YouTube login saved; YouTube will probably block this. Add one in the portal (YouTube connection box).")
-    ok = False
-    for client in ["default", "tv", "mweb", "web_safari", "web_embedded"]:
-        extra = [] if client == "default" else ["--extractor-args", f"youtube:player_client={client}"]
-        try:
-            sh(base + extra + [url])
-            ok = True
-            break
-        except subprocess.CalledProcessError:
-            log(f"Download attempt with '{client}' failed, trying the next method...")
-    if not ok:
-        sys.exit(
-            "YouTube blocked the download (it blocks free cloud computers). Fix once: save a YouTube login "
-            "in the portal's 'YouTube download access' box (or refresh it if it's old). Or use the Google Drive route: "
-            "in YouTube Studio, open the video, click the 3 dots, Download. Upload the file to Google Drive, "
-            "Share it as 'Anyone with the link', and paste that Drive link into ClipBot."
-        )
-    info = json.loads((WORK / "source.info.json").read_text())
+    try:
+        sh([
+            "yt-dlp", "--no-playlist", "--write-info-json",
+            "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b",
+            "--merge-output-format", "mp4",
+            "-o", str(WORK / "source.%(ext)s"),
+            url,
+        ])
+    except subprocess.CalledProcessError:
+        if re.search(r"youtube\.com|youtu\.be", url):
+            sys.exit(
+                "YouTube doesn't allow free cloud computers to download videos. Use a Google Drive link instead: "
+                "put the video file in Google Drive, click Share, set it to 'Anyone with the link', "
+                "and paste that Drive link into ClipBot."
+            )
+        sys.exit("Couldn't download that link. Check that it opens in a private browser window.")
+    info_file = WORK / "source.info.json"
+    info = json.loads(info_file.read_text()) if info_file.exists() else {"title": "video"}
     if info.get("is_live"):
         sys.exit("This stream is still live. Run ClipBot again after the stream ends.")
-    return WORK / "source.mp4", info
+    files = [p for p in WORK.glob("source.*") if p.suffix not in (".json", ".part", ".ytdl")]
+    if not files:
+        sys.exit("The download finished but no video file was found.")
+    return files[0], info
 
 
 # ---------------------------------------------------------------- 2. transcribe
