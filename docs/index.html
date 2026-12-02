@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClipBot Portal</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --ink: #1b1b1a; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #d93025; --accent-ink: #ffffff; --ok: #1e8e3e; --warn: #b06000; --bad: #c5221f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121211; --card: #1c1c1a; --ink: #ededea; --muted: #9a9a94; --line: #2e2e2b;
+      --accent: #ff5a4e; --accent-ink: #121211; --ok: #5bb974; --warn: #f0a33a; --bad: #ff6b60;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121211; --card: #1c1c1a; --ink: #ededea; --muted: #9a9a94; --line: #2e2e2b;
+    --accent: #ff5a4e; --accent-ink: #121211; --ok: #5bb974; --warn: #f0a33a; --bad: #ff6b60;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  h1 span { color: var(--accent); }
+  h2 { font-size: 15px; margin: 0 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  input, select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .url { font-size: 17px; padding: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-top: 16px; }
+  button { font: inherit; border: 0; border-radius: 9px; padding: 11px 18px; cursor: pointer; }
+  .primary { background: var(--accent); color: var(--accent-ink); font-weight: 600; width: 100%; margin-top: 18px; font-size: 16px; }
+  .primary:disabled { opacity: .5; cursor: default; }
+  .ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 7px 12px; font-size: 13px; }
+  .msg { margin-top: 12px; font-size: 14px; min-height: 1.5em; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .run { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .run:first-child { border-top: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  .dot.live { background: var(--warn); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .run-main { flex: 1; min-width: 0; }
+  .run-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-meta { font-size: 12.5px; color: var(--muted); }
+  a { color: var(--accent); }
+  .empty { color: var(--muted); font-size: 14px; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink);
+    padding: 22px; width: min(480px, calc(100vw - 32px)); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog .row { margin-bottom: 14px; }
+  .actions { display: flex; gap: 10px; justify-content: flex-end; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Clip<span>Bot</span></h1>
+    <button class="ghost" id="openSettings">Settings</button>
+  </header>
+
+  <div class="card" id="setupNote" hidden>
+    <h2>One-time setup</h2>
+    <div class="empty">Open <b>Settings</b> and paste your GitHub access token. You only do this once per browser.</div>
+  </div>
+
+  <form class="card" id="form">
+    <h2>New clip job</h2>
+    <label for="url">YouTube link (a video, or a live stream that has ended)</label>
+    <input class="url" id="url" type="url" required placeholder="https://www.youtube.com/watch?v=...">
+    <div class="grid">
+      <div><label for="num">Number of clips</label><input id="num" type="number" min="1" max="20" value="5"></div>
+      <div><label for="len">Clip length (sec)</label><input id="len" type="number" min="10" max="180" value="45"></div>
+      <div><label for="fmt">Format</label>
+        <select id="fmt"><option value="vertical">Shorts (9:16)</option><option value="horizontal">Regular (16:9)</option></select></div>
+      <div><label for="mode">Publishing</label>
+        <select id="mode">
+          <option value="schedule">Schedule on YouTube</option>
+          <option value="private">Upload as private</option>
+          <option value="public">Publish right away</option>
+          <option value="dry-run">Only make clips (no upload)</option>
+        </select></div>
+      <div id="whenBox"><label for="when">First clip goes live</label><input id="when" type="datetime-local"></div>
+      <div id="gapBox"><label for="gap">Then one every (hours)</label><input id="gap" type="number" min="1" step="0.5" value="24"></div>
+      <div><label for="model">Caption accuracy</label>
+        <select id="model"><option value="base">Balanced</option><option value="small">Best (slower)</option><option value="tiny">Fastest</option></select></div>
+    </div>
+    <div class="hint">The free YouTube quota allows about 6 uploads a day. A 1-hour video takes about 15‚Äì30 minutes to process.</div>
+    <button class="primary" id="go" type="submit">Make clips</button>
+    <div class="msg" id="msg"></div>
+  </form>
+
+  <div class="card">
+    <header style="margin:0 0 6px">
+      <h2 style="margin:0">Recent jobs</h2>
+      <button class="ghost" id="refresh" type="button">Refresh</button>
+    </header>
+    <div id="runs"><div class="empty">No jobs yet.</div></div>
+  </div>
+</div>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h2>Settings</h2>
+    <div class="row"><label for="repo">GitHub repo (owner/name)</label><input id="repo" placeholder="yourname/clipbot" required></div>
+    <div class="row"><label for="branch">Branch</label><input id="branch" value="main"></div>
+    <div class="row"><label for="token">GitHub access token (fine-grained, Actions: read &amp; write)</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <div class="hint">Stored only in this browser. Nobody else can see it.</div></div>
+    <div class="msg" id="setMsg"></div>
+    <div class="actions">
+      <button class="ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="primary" style="width:auto;margin:0" id="saveSettings" value="default">Save &amp; test</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem("clipbot." + k) || ""; } catch { return ""; } },
+  set(k, v) { try { localStorage.setItem("clipbot." + k, v); } catch {} },
+};
+const DEFAULT_REPO = "supremeleader0909/clipbot";
+const cfg = () => ({ repo: store.get("repo") || DEFAULT_REPO, branch: store.get("branch") || "main", token: store.get("token") });
+
+async function gh(path, opts = {}) {
+  const { token } = cfg();
+  const res = await fetch("https://api.github.com" + path, {
+    ...opts,
+    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token,
+               "X-GitHub-Api-Version": "2022-11-28", ...(opts.headers || {}) },
+  });
+  if (!res.ok) {
+    let detail = ""; try { detail = (await res.json()).message; } catch {}
+    throw new Error(res.status + " " + (detail || res.statusText));
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+function defaultWhen() {
+  const d = new Date(Date.now() + 2 * 3600e3); d.setMinutes(0, 0, 0);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+}
+
+function syncMode() {
+  const sched = $("mode").value === "schedule";
+  $("whenBox").hidden = !sched; $("gapBox").hidden = !sched;
+}
+
+function setMsg(el, text, kind) { el.textContent = text; el.className = "msg " + (kind || ""); }
+
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return new Date(iso).toLocaleDateString();
+}
+
+let timer;
+async function loadRuns() {
+  const { repo, token } = cfg();
+  if (!repo || !token) return;
+  try {
+    const data = await gh(`/repos/${repo}/actions/workflows/clip.yml/runs?per_page=12`);
+    const box = $("runs");
+    if (!data.workflow_runs.length) { box.innerHTML = '<div class="empty">No jobs yet.</div>'; return; }
+    box.innerHTML = "";
+    let anyLive = false;
+    for (const r of data.workflow_runs) {
+      const live = r.status !== "completed"; anyLive ||= live;
+      const cls = live ? "live" : r.conclusion === "success" ? "ok" : "bad";
+      const state = live ? (r.status === "queued" ? "Waiting to start" : "Working‚Ä¶")
+                  : r.conclusion === "success" ? "Done" : "Failed: open it to see why";
+      const row = document.createElement("div"); row.className = "run";
+      row.innerHTML = `<span class="dot ${cls}"></span>
+        <div class="run-main"><div class="run-title"></div>
+        <div class="run-meta">${state} ¬∑ ${ago(r.created_at)}</div></div>
+        <a href="${r.html_url}" target="_blank" rel="noopener">${live ? "Watch" : "Results &amp; clips"}</a>`;
+      row.querySelector(".run-title").textContent = r.display_title.replace(/^Clip /, "");
+      box.appendChild(row);
+    }
+    clearTimeout(timer);
+    timer = setTimeout(loadRuns, anyLive ? 15000 : 60000);
+  } catch (e) {
+    $("runs").innerHTML = ""; const d = document.createElement("div");
+    d.className = "empty"; d.textContent = "Couldn't load jobs: " + e.message; $("runs").appendChild(d);
+  }
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const { repo, branch, token } = cfg();
+  if (!repo || !token) { $("settings").showModal(); return; }
+  const mode = $("mode").value;
+  const inputs = {
+    video_url: $("url").value.trim(),
+    num_clips: String($("num").value || 5),
+    clip_seconds: String($("len").value || 45),
+    video_format: $("fmt").value,
+    publish_mode: mode,
+    first_publish: mode === "schedule" && $("when").value ? new Date($("when").value).toISOString() : "",
+    gap_hours: String($("gap").value || 24),
+    whisper_model: $("model").value,
+  };
+  $("go").disabled = true; setMsg($("msg"), "Sending‚Ä¶");
+  try {
+    await gh(`/repos/${repo}/actions/workflows/clip.yml/dispatches`, {
+      method: "POST", body: JSON.stringify({ ref: branch, inputs }),
+    });
+    setMsg($("msg"), "Started. The job appears below in a few seconds.", "ok");
+    $("url").value = "";
+    setTimeout(loadRuns, 4000);
+  } catch (e) {
+    setMsg($("msg"), "Couldn't start: " + e.message, "bad");
+  } finally { $("go").disabled = false; }
+});
+
+$("openSettings").onclick = () => {
+  const c = cfg(); $("repo").value = c.repo; $("branch").value = c.branch; $("token").value = c.token;
+  setMsg($("setMsg"), ""); $("settings").showModal();
+};
+$("settingsForm").addEventListener("submit", async (ev) => {
+  if (ev.submitter && ev.submitter.value === "cancel") return;
+  ev.preventDefault();
+  store.set("repo", $("repo").value.trim().replace(/^https:\/\/github.com\//, "").replace(/\/$/, ""));
+  store.set("branch", $("branch").value.trim() || "main");
+  store.set("token", $("token").value.trim());
+  setMsg($("setMsg"), "Testing‚Ä¶");
+  try {
+    await gh(`/repos/${cfg().repo}/actions/workflows/clip.yml`);
+    setMsg($("setMsg"), "Connected.", "ok");
+    $("setupNote").hidden = true;
+    setTimeout(() => $("settings").close(), 700);
+    loadRuns();
+  } catch (e) {
+    setMsg($("setMsg"), "Couldn't connect: " + e.message + ". Check the repo name and token.", "bad");
+  }
+});
+$("refresh").onclick = loadRuns;
+$("mode").onchange = syncMode;
+
+$("when").value = defaultWhen();
+syncMode();
+if (!cfg().repo || !cfg().token) $("setupNote").hidden = false; else loadRuns();
+</script>
+</body>
+</html>
