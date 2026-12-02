@@ -34,6 +34,17 @@ def log(msg):
 # ---------------------------------------------------------------- 1. download
 def download(url):
     WORK.mkdir(exist_ok=True)
+    if re.search(r"(drive|docs)\.google\.com", url):
+        import gdown
+
+        log("Downloading from Google Drive...")
+        path = gdown.download(url, str(WORK / "drive_video"), quiet=False, fuzzy=True)
+        if not path or not Path(path).exists():
+            sys.exit("Couldn't download from Google Drive. In Drive, click Share and set it to "
+                     "'Anyone with the link', then try again.")
+        src = WORK / "source.mp4"
+        Path(path).rename(src)
+        return src, {"title": "video"}
     cmd = [
         "yt-dlp", "--no-playlist", "--write-info-json",
         "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b",
@@ -43,7 +54,14 @@ def download(url):
     if Path("cookies.txt").exists() and Path("cookies.txt").stat().st_size > 0:
         cmd += ["--cookies", "cookies.txt"]
     cmd.append(url)
-    sh(cmd)
+    try:
+        sh(cmd)
+    except subprocess.CalledProcessError:
+        sys.exit(
+            "YouTube blocked the download (it blocks free cloud computers). Use the Google Drive route: "
+            "in YouTube Studio, open the video, click the 3 dots, Download. Upload the file to Google Drive, "
+            "Share it as 'Anyone with the link', and paste that Drive link into ClipBot."
+        )
     info = json.loads((WORK / "source.info.json").read_text())
     if info.get("is_live"):
         sys.exit("This stream is still live. Run ClipBot again after the stream ends.")
@@ -362,7 +380,8 @@ def main():
         if vertical and "#shorts" not in c["title"].lower():
             c["title"] = (c["title"][:90] + " #shorts").strip()
         tags_line = " ".join("#" + re.sub(r"\W+", "", t) for t in c["tags"][:5] if re.sub(r"\W+", "", t))
-        c["description"] = f"{c['description']}\n\nFull video: {url}\n{tags_line}".strip()
+        full = f"\n\nFull video: {url}" if re.search(r"youtube\.com|youtu\.be", url) else ""  # never leak Drive links
+        c["description"] = f"{c['description']}{full}\n{tags_line}".strip()
         path = render(src, c, i, words, vertical)
         results.append({**c, "file": path.name, "video_id": None, "publish_at": None, "error": None})
         log(f"Rendered {path.name}: {c['start']:.0f}s-{c['end']:.0f}s  {c['title']}")
