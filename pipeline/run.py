@@ -45,20 +45,30 @@ def download(url):
         src = WORK / "source.mp4"
         Path(path).rename(src)
         return src, {"title": "video"}
-    cmd = [
+    base = [
         "yt-dlp", "--no-playlist", "--write-info-json",
-        "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b",
+        "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b",
         "--merge-output-format", "mp4",
         "-o", str(WORK / "source.%(ext)s"),
     ]
-    if Path("cookies.txt").exists() and Path("cookies.txt").stat().st_size > 0:
-        cmd += ["--cookies", "cookies.txt"]
-    cmd.append(url)
-    try:
-        sh(cmd)
-    except subprocess.CalledProcessError:
+    has_cookies = Path("cookies.txt").exists() and Path("cookies.txt").stat().st_size > 0
+    if has_cookies:
+        base += ["--cookies", "cookies.txt"]
+    else:
+        log("No YouTube login saved; YouTube will probably block this. Add one in the portal (YouTube connection box).")
+    ok = False
+    for client in ["default", "tv", "mweb", "web_safari", "web_embedded"]:
+        extra = [] if client == "default" else ["--extractor-args", f"youtube:player_client={client}"]
+        try:
+            sh(base + extra + [url])
+            ok = True
+            break
+        except subprocess.CalledProcessError:
+            log(f"Download attempt with '{client}' failed, trying the next method...")
+    if not ok:
         sys.exit(
-            "YouTube blocked the download (it blocks free cloud computers). Use the Google Drive route: "
+            "YouTube blocked the download (it blocks free cloud computers). Fix once: save a YouTube login "
+            "in the portal's 'YouTube download access' box (or refresh it if it's old). Or use the Google Drive route: "
             "in YouTube Studio, open the video, click the 3 dots, Download. Upload the file to Google Drive, "
             "Share it as 'Anyone with the link', and paste that Drive link into ClipBot."
         )
