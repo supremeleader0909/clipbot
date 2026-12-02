@@ -144,14 +144,23 @@ def score_window(sents, i, j):
     return speech * 3 + min(wps, 3.5) + hooks * 0.6 + first_hook + punch
 
 
+def short_title(text, limit=70):
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text.rstrip(" ,;:")
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:.")
+    return cut + "…"
+
+
 def pick_heuristic(sents, n, target):
     cands = sorted(((score_window(sents, i, j), i, j) for i, j in windows(sents, target)), reverse=True)
     chosen = []
     for sc, i, j in cands:
         s, e = sents[i]["s"], sents[j]["e"]
         if all(e + 5 < c["start"] or s > c["end"] + 5 for c in chosen):
-            first = sents[i]["text"]
-            chosen.append({"start": s, "end": e, "title": first[:90], "description": "", "tags": []})
+            first = sents[i]["text"].strip()
+            quote = " ".join(x["text"].strip() for x in sents[i:j + 1])
+            chosen.append({"start": s, "end": e, "title": short_title(first), "description": quote[:4000], "tags": []})
         if len(chosen) >= n:
             break
     return sorted(chosen, key=lambda c: c["start"])
@@ -381,7 +390,7 @@ def main():
     results = []
     for i, c in enumerate(clips, 1):
         if vertical and "#shorts" not in c["title"].lower():
-            c["title"] = (c["title"][:90] + " #shorts").strip()
+            c["title"] = (short_title(c["title"], 88) + " #shorts").strip()
         tags_line = " ".join("#" + re.sub(r"\W+", "", t) for t in c["tags"][:5] if re.sub(r"\W+", "", t))
         full = f"\n\nFull video: {url}" if re.search(r"youtube\.com|youtu\.be", url) else ""  # never leak Drive links
         c["description"] = f"{c['description']}{full}\n{tags_line}".strip()
