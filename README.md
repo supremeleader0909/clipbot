@@ -2,10 +2,10 @@
 
 Paste a YouTube link. ClipBot finds the best moments, cuts them into Shorts or regular clips, burns in word-by-word captions, and schedules them on your channel.
 
-**Cost: ‚Çπ0. Space used on your laptop: 0** (only this ~40 KB folder). All the heavy work runs on GitHub's free cloud computers.
+**Cost: ₹0. Space used on your laptop: 0** (only this ~40 KB folder). All the heavy work runs on GitHub's free cloud computers.
 
 ```
- Portal (web page)  ‚îÄ‚îÄ‚ñ∫  GitHub Actions (free cloud computer)  ‚îÄ‚îÄ‚ñ∫  YouTube (scheduled uploads)
+ Portal (web page)  ──►  GitHub Actions (free cloud computer)  ──►  YouTube (scheduled uploads)
   paste link              1. download video        (yt-dlp)
                           2. transcribe speech     (Whisper, free, runs in the cloud)
                           3. pick best moments     (Gemini free tier, or built-in scoring)
@@ -22,29 +22,29 @@ You need three free accounts: GitHub, Google Cloud (the same Google account as y
 ### 1. Put this folder on GitHub (5 min)
 1. Sign in at github.com and click **New repository**. Name it `clipbot` and set it to **Public**. Public repos get unlimited free cloud minutes and a free portal page. Your keys stay secret either way.
 2. On the new repo page, click **uploading an existing file** and drag in everything inside this `clipbot` folder.
-   - The `.github` folder is hidden in Finder. Press **Cmd + Shift + .** to show it. If dragging it doesn't work, click **Add file ‚Üí Create new file**, type the name `.github/workflows/clip.yml`, and paste in the contents of that file.
+   - The `.github` folder is hidden in Finder. Press **Cmd + Shift + .** to show it. If dragging it doesn't work, click **Add file → Create new file**, type the name `.github/workflows/clip.yml`, and paste in the contents of that file.
 3. Click **Commit changes**.
 
 ### 2. Let ClipBot post to your YouTube (12 min)
-1. Go to https://console.cloud.google.com ‚Üí create a project named `clipbot`.
-2. Open **APIs & Services ‚Üí Library**, search for **YouTube Data API v3**, and click **Enable**.
-3. Open **APIs & Services ‚Üí OAuth consent screen**:
+1. Go to https://console.cloud.google.com → create a project named `clipbot`.
+2. Open **APIs & Services → Library**, search for **YouTube Data API v3**, and click **Enable**.
+3. Open **APIs & Services → OAuth consent screen**:
    - User type: on a Google Workspace account, pick **Internal**. That needs no test users and no publishing, and the login never expires, so skip the last two bullets. On a Gmail account, pick **External**. Fill in the app name and your email.
    - Scopes: add `https://www.googleapis.com/auth/youtube.upload`.
    - Test users: add your own Google account.
-   - Then click **Publish app ‚Üí In production**. Without this, your login expires every 7 days. You'll see an "unverified app" warning when you sign in. That's expected, because you're the only user.
-4. Open **APIs & Services ‚Üí Credentials ‚Üí Create credentials ‚Üí OAuth client ID**:
+   - Then click **Publish app → In production**. Without this, your login expires every 7 days. You'll see an "unverified app" warning when you sign in. That's expected, because you're the only user.
+4. Open **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Type: **Web application**
    - Authorized redirect URI: `https://developers.google.com/oauthplayground`
    - Copy the **Client ID** and **Client secret**.
 5. Get your permanent login token without installing anything:
    - Open https://developers.google.com/oauthplayground
-   - Click the ‚öôÔ∏è gear (top right), tick **Use your own OAuth credentials**, and paste in your Client ID and secret.
-   - In the left box, type `https://www.googleapis.com/auth/youtube.upload` ‚Üí **Authorize APIs** ‚Üí choose your channel's account ‚Üí click **Advanced ‚Üí Go to clipbot** ‚Üí **Allow**.
+   - Click the ⚙️ gear (top right), tick **Use your own OAuth credentials**, and paste in your Client ID and secret.
+   - In the left box, type `https://www.googleapis.com/auth/youtube.upload` → **Authorize APIs** → choose your channel's account → click **Advanced → Go to clipbot** → **Allow**.
    - Click **Exchange authorization code for tokens** and copy the **Refresh token**.
 
 ### 3. Add your keys to GitHub (3 min)
-In the repo, open **Settings ‚Üí Secrets and variables ‚Üí Actions ‚Üí New repository secret** and add:
+In the repo, open **Settings → Secrets and variables → Actions → New repository secret** and add:
 
 | Secret name | Value | Required? |
 |---|---|---|
@@ -55,23 +55,23 @@ In the repo, open **Settings ‚Üí Secrets and variables ‚Üí Actions ‚Ü
 | `YT_COOKIES` | Only if a job fails with "Sign in to confirm you're not a bot". See *Troubleshooting*. | optional |
 
 ### 4. Turn on the portal (1 min)
-Open **Settings ‚Üí Pages**. Under Source, choose **Deploy from a branch**, then **main** and **/docs**, and click **Save**. After about a minute your portal will be at `https://<your-github-name>.github.io/clipbot/`.
+Open **Settings → Pages**. Under Source, choose **Deploy from a branch**, then **main** and **/docs**, and click **Save**. After about a minute your portal will be at `https://<your-github-name>.github.io/clipbot/`.
 
 (You can also double-click `docs/index.html` on your laptop. It works the same way.)
 
 ### 5. Connect the portal (2 min)
-1. On GitHub, go to profile picture ‚Üí **Settings ‚Üí Developer settings ‚Üí Personal access tokens ‚Üí Fine-grained tokens ‚Üí Generate new token**.
-   - Repository access: **Only select repositories ‚Üí clipbot**
-   - Permissions: **Actions ‚Üí Read and write**
+1. On GitHub, go to profile picture → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+   - Repository access: **Only select repositories → clipbot**
+   - Permissions: **Actions → Read and write**
    - Copy the token.
-2. Open the portal ‚Üí **Settings** ‚Üí enter `your-github-name/clipbot` and the token ‚Üí **Save & test**.
+2. Open the portal → **Settings** → enter `your-github-name/clipbot` and the token → **Save & test**.
 
 ### 6. First run: test safely
 Paste a link, set **Publishing** to **Only make clips (no upload)**, and click **Make clips**. When the job finishes, click **Results & clips** to see the chosen moments and download the files. If you like them, run it again with **Schedule on YouTube**.
 
 ---
 
-## ‚ö†Ô∏è Read this: one Google rule
+## ⚠️ Read this: one Google rule
 
 Google locks videos uploaded through the API to **private** when they come from a new Cloud project that hasn't been audited yet. Scheduling still works, but the clips won't go public until the project passes Google's **free** YouTube API audit:
 https://support.google.com/youtube/contact/yt_api_form
