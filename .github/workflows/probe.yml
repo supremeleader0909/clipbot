@@ -1,0 +1,46 @@
+name: Download probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        default: "https://www.youtube.com/watch?v=TjPPIf-M6KE"
+        type: string
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    services:
+      bgutil:
+        image: brainicism/bgutil-ytdlp-pot-provider
+        ports: ["4416:4416"]
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: pip install -q -U "yt-dlp[default]"
+      - name: Try player clients (no PO token provider)
+        env:
+          URL: ${{ inputs.video_url }}
+        run: |
+          for c in default tv_embedded web_embedded mweb tv android_vr ios web_safari; do
+            echo "=== $c ==="
+            if [ "$c" = default ]; then a=""; else a="--extractor-args youtube:player_client=$c"; fi
+            yt-dlp $a --simulate --print "PROBE_OK $c %(title)s | %(format)s" "$URL" 2>&1 | tail -3 || true
+          done
+      - run: pip install -q -U bgutil-ytdlp-pot-provider
+      - name: Try with PO token provider
+        env:
+          URL: ${{ inputs.video_url }}
+        run: |
+          for c in default mweb web_safari tv; do
+            echo "=== pot+$c ==="
+            if [ "$c" = default ]; then a=""; else a="--extractor-args youtube:player_client=$c"; fi
+            yt-dlp $a --simulate --print "PROBE_OK pot+$c %(title)s | %(format)s" "$URL" 2>&1 | tail -3 || true
+          done
+          echo "=== real download test (pot default, first 20MB) ==="
+          yt-dlp -f "b[height<=720]/b" --max-filesize 20M -o /tmp/t.%(ext)s "$URL" 2>&1 | tail -4 || true
+          ls -la /tmp/t.* 2>/dev/null || echo "no file"
