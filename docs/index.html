@@ -81,26 +81,13 @@
       <div class="hint">You'll go to Google, click Allow, and come back here. The secret is saved encrypted as a GitHub secret and isn't kept in this browser.</div>
     </div>
     <div class="msg" id="ytMsg"></div>
-    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-    <h2>YouTube download access</h2>
-    <div id="ckStatus" class="empty">Checking…</div>
-    <div id="ckBox" hidden>
-      <ol class="hint" style="padding-left:18px;margin:10px 0">
-        <li>In Chrome, add the free extension <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener">Get cookies.txt LOCALLY</a> (one click, tiny).</li>
-        <li>Open <a href="https://www.youtube.com" target="_blank" rel="noopener">youtube.com</a> while signed in, click the extension's icon, then <b>Copy</b>.</li>
-        <li>Paste it below and click Save. You do this once, and again only if downloads stop working (every few months).</li>
-      </ol>
-      <textarea id="cookies" rows="4" placeholder="# Netscape HTTP Cookie File …" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:12px/1.4 ui-monospace,monospace"></textarea>
-      <button class="primary" id="ckSave" type="button">Save download access</button>
-    </div>
-    <div class="msg" id="ckMsg"></div>
   </div>
 
   <form class="card" id="form">
     <h2>New clip job</h2>
-    <label for="url">YouTube link (or a Google Drive link to a video)</label>
-    <input class="url" id="url" type="url" required placeholder="Paste your YouTube link here">
-    <div class="hint">Needs "YouTube download access" above to be saved once.</div>
+    <label for="url">Google Drive link to your video</label>
+    <input class="url" id="url" type="url" required placeholder="https://drive.google.com/file/d/...">
+    <details class="hint" style="margin-top:8px"><summary style="cursor:pointer">How do I get a Drive link? (YouTube blocks cloud computers from downloading)</summary><ol style="padding-left:18px;margin:8px 0"><li>Put the video file in Google Drive. If it's on YouTube: YouTube Studio, Content, 3 dots next to the video, Download, then drag it into <a href="https://drive.google.com" target="_blank" rel="noopener">drive.google.com</a>.</li><li>In Drive, right-click the video, Share, set General access to <b>Anyone with the link</b>, Copy link.</li><li>Paste it here.</li></ol></details>
     <div class="grid">
       <div><label for="num">Number of clips</label><input id="num" type="number" min="1" max="20" value="5"></div>
       <div><label for="len">Clip length (sec)</label><input id="len" type="number" min="10" max="180" value="45"></div>
@@ -219,35 +206,11 @@ async function checkYouTube() {
     $("ytConnect").hidden = ok;
     const re = document.getElementById("ytRe");
     if (re) re.onclick = (e) => { e.preventDefault(); $("ytConnect").hidden = false; };
-    const ck = names.includes("YT_COOKIES");
-    $("ckStatus").innerHTML = ck
-      ? '<span style="color:var(--ok)">● Saved.</span> ClipBot can download your YouTube links. <a href="#" id="ckRe">Replace</a>'
-      : "Not set yet. YouTube blocks free cloud computers, so ClipBot needs this once to download your links.";
-    $("ckBox").hidden = ck;
-    const cr = document.getElementById("ckRe");
-    if (cr) cr.onclick = (e) => { e.preventDefault(); $("ckBox").hidden = false; };
   } catch (e) {
     $("ytStatus").textContent = "Couldn't check the connection: " + e.message;
     $("ytConnect").hidden = false;
   }
 }
-
-$("ckSave").onclick = async () => {
-  const text = $("cookies").value.trim();
-  const msg = $("ckMsg");
-  if (!cfg().token) { $("openSettings").click(); return; }
-  if (!/youtube\.com/.test(text) || !/\t/.test(text)) {
-    setMsg(msg, "That doesn't look like the copied text. Open youtube.com, click the extension, then Copy, and paste again.", "bad");
-    return;
-  }
-  setMsg(msg, "Saving securely to GitHub…");
-  try {
-    await putSecret("YT_COOKIES", text);
-    $("cookies").value = "";
-    setMsg(msg, "Saved. Paste a YouTube link below and click Make clips.", "ok");
-    checkYouTube();
-  } catch (e) { setMsg(msg, "Couldn't save: " + e.message, "bad"); }
-};
 
 $("ytGo").onclick = () => {
   const secret = $("gsecret").value.trim();
