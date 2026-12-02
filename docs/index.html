@@ -85,8 +85,9 @@
 
   <form class="card" id="form">
     <h2>New clip job</h2>
-    <label for="url">YouTube link (a video, or a live stream that has ended)</label>
-    <input class="url" id="url" type="url" required placeholder="https://www.youtube.com/watch?v=...">
+    <label for="url">Google Drive link to your video (recommended), or a YouTube link</label>
+    <input class="url" id="url" type="url" required placeholder="https://drive.google.com/file/d/...">
+    <div class="hint">YouTube blocks free cloud computers from downloading, so use Drive: in YouTube Studio, open your video → ⋮ → <b>Download</b>. Upload the file to Google Drive → <b>Share</b> → "Anyone with the link" → copy the link and paste it here.</div>
     <div class="grid">
       <div><label for="num">Number of clips</label><input id="num" type="number" min="1" max="20" value="5"></div>
       <div><label for="len">Clip length (sec)</label><input id="len" type="number" min="10" max="180" value="45"></div>
