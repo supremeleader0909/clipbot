@@ -1,0 +1,105 @@
+name: Clip & Schedule
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "YouTube video or finished live stream URL"
+        required: true
+        type: string
+      num_clips:
+        description: "How many clips (YouTube's free quota allows about 6 uploads a day)"
+        default: "5"
+        type: string
+      clip_seconds:
+        description: "Target clip length in seconds"
+        default: "45"
+        type: string
+      video_format:
+        description: "vertical = Shorts 9:16, horizontal = 16:9"
+        type: choice
+        options: [vertical, horizontal]
+        default: vertical
+      publish_mode:
+        description: "schedule = go public at set times; private; public now; dry-run = only make clips"
+        type: choice
+        options: [schedule, private, public, dry-run]
+        default: schedule
+      first_publish:
+        description: "First publish time, e.g. 2026-12-03T18:00:00+05:30 (blank = 2 hours from now)"
+        default: ""
+        type: string
+      gap_hours:
+        description: "Hours between scheduled clips"
+        default: "24"
+        type: string
+      whisper_model:
+        description: "Caption accuracy: tiny (fastest), base, small (most accurate, slowest)"
+        type: choice
+        options: [base, small, tiny]
+        default: base
+
+run-name: "Clip ${{ inputs.video_url }} (${{ inputs.publish_mode }})"
+
+concurrency:
+  group: clipbot
+  cancel-in-progress: false
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: Install Python packages
+        run: pip install -q -r requirements.txt
+
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-${{ inputs.whisper_model }}-v1
+
+      - name: Write YouTube cookies (optional)
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES" ]; then printf '%s\n' "$YT_COOKIES" > cookies.txt; echo "cookies loaded"; fi
+
+      - name: Run ClipBot
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+          NUM_CLIPS: ${{ inputs.num_clips }}
+          CLIP_SECONDS: ${{ inputs.clip_seconds }}
+          VIDEO_FORMAT: ${{ inputs.video_format }}
+          PUBLISH_MODE: ${{ inputs.publish_mode }}
+          FIRST_PUBLISH: ${{ inputs.first_publish }}
+          GAP_HOURS: ${{ inputs.gap_hours }}
+          WHISPER_MODEL: ${{ inputs.whisper_model }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python pipeline/run.py
+
+      - name: Save clips for download (kept 7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clips
+          path: out/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Remove cookies
+        if: always()
+        run: rm -f cookies.txt
