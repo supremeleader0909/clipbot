@@ -60,8 +60,13 @@ jobs:
       - name: Install ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
 
+      - name: Install Deno (helps yt-dlp read YouTube)
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
       - name: Install Python packages
-        run: pip install -q -r requirements.txt
+        run: pip install -q -U -r requirements.txt "yt-dlp[default]"
 
       - name: Cache Whisper model
         uses: actions/cache@v4
